@@ -1,0 +1,49 @@
+{
+    "name": "devletes/filament-lineage",
+    "description": "Hierarchies as a canvas for Filament — org charts, category trees, anything with a parent. Node cards are an infolist, laid out and drawn natively in Livewire and Alpine.",
+    "keywords": [
+        "filament",
+        "laravel",
+        "livewire",
+        "alpine",
+        "tree",
+        "hierarchy",
+        "org-chart",
+        "orgchart",
+        "diagram"
+    ],
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "filament/filament": "^4.0|^5.0"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^9.0|^10.0",
+        "phpunit/phpunit": "^11.0|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Devletes\\Lineage\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Devletes\\Lineage\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/phpunit"
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Devletes\\Lineage\\LineageServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

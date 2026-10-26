@@ -4,23 +4,10 @@ namespace Devletes\Lineage\Concerns;
 
 use Closure;
 use Devletes\Lineage\Support\Tree;
-use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
-/**
- * Where the records come from, how they point at their parent, and what each
- * card shows.
- *
- * The records are a flat list plus a parent reference — deliberately not a
- * `children` closure, which reads better and costs an N+1 per node. Callers
- * eager-load once and hand the whole set over.
- *
- * Card content is one schema shared by every node, rendered server-side per
- * record into `id => html`. Alpine draws the canvas, so Filament components
- * cannot be emitted inside its template; this is the same trick Circuit uses
- * for node bodies.
- */
+/** Cards are rendered server-side per record, because Alpine draws the canvas and cannot emit Filament components. */
 trait HasTreeNodes
 {
     protected mixed $records = null;
@@ -33,10 +20,10 @@ trait HasTreeNodes
 
     protected ?Closure $nodeUrl = null;
 
-    /** Rendering a schema per node is the expensive part; the view asks twice. */
+    /** Cached: rendering a schema per node is expensive and the view asks twice. */
     protected ?array $resolvedNodes = null;
 
-    /** @param  Collection<int, Model>|array<int, Model>|Closure  $records */
+    /** @param  Collection<int, mixed>|array<int, mixed>|Closure  $records */
     public function records(mixed $records): static
     {
         $this->records = $records;
@@ -44,7 +31,6 @@ trait HasTreeNodes
         return $this;
     }
 
-    /** The attribute holding the parent's key, e.g. `manager_id`. */
     public function parentKey(string|Closure $attribute): static
     {
         $this->parentKey = $attribute;
@@ -52,7 +38,7 @@ trait HasTreeNodes
         return $this;
     }
 
-    /** Resolve the parent yourself; return a key, a model, or null for a root. */
+    /** Return a key, a model, or null for a root. */
     public function parentUsing(Closure $callback): static
     {
         $this->parentUsing = $callback;
@@ -60,13 +46,7 @@ trait HasTreeNodes
         return $this;
     }
 
-    /**
-     * The attribute holding each record's key, or a closure returning it.
-     *
-     * A closure is what makes a mixed tree possible: when nodes are drawn from
-     * several models, their primary keys collide, and the key has to be
-     * namespaced per record rather than read from one shared attribute.
-     */
+    /** A closure lets a tree mixing several models namespace keys that would otherwise collide. */
     public function recordKey(string|Closure $attribute): static
     {
         $this->recordKey = $attribute;
@@ -75,12 +55,7 @@ trait HasTreeNodes
     }
 
     /**
-     * The card's contents — one schema, shared by every node.
-     *
-     * Stored as this entry's own child schema and cloned per record, the way
-     * RepeatableEntry builds its rows. Building a fresh `Schema::make()`
-     * instead leaves it unbound from the Livewire component and every entry
-     * inside it fails to resolve.
+     * Kept as the entry's child schema and cloned per record, like RepeatableEntry's rows.
      *
      * @param  array<mixed>|Closure  $components
      */
@@ -91,7 +66,6 @@ trait HasTreeNodes
         return $this;
     }
 
-    /** Makes the whole card a link. */
     public function nodeUrl(Closure $callback): static
     {
         $this->nodeUrl = $callback;
@@ -99,7 +73,7 @@ trait HasTreeNodes
         return $this;
     }
 
-    /** @return Collection<int, Model> */
+    /** @return Collection<int, mixed> */
     public function getRecords(): Collection
     {
         $records = $this->evaluate($this->records);
@@ -111,13 +85,7 @@ trait HasTreeNodes
         return collect(is_array($records) ? $records : []);
     }
 
-    /**
-     * The tree as the canvas needs it: flat nodes carrying their parent and
-     * their rendered card, already repaired against self-references, dangling
-     * parents and cycles.
-     *
-     * @return array<int, array<string, mixed>>
-     */
+    /** @return array<int, array<string, mixed>> */
     public function getTreeNodes(): array
     {
         if ($this->resolvedNodes !== null) {
@@ -176,8 +144,6 @@ trait HasTreeNodes
         if ($this->parentUsing !== null) {
             $parent = $this->evaluate($this->parentUsing, ['record' => $record]);
 
-            // A returned model is keyed the same way as any other record, so a
-            // namespaced key stays consistent on both ends of the edge.
             if ($parent instanceof Model) {
                 return $this->resolveKey($parent);
             }
@@ -196,7 +162,6 @@ trait HasTreeNodes
         return $parent === null ? null : (string) $parent;
     }
 
-    /** One card: the shared child schema, cloned and bound to this record. */
     protected function renderNode(mixed $record, string $id): string
     {
         $child = $this->getChildSchema();
@@ -205,9 +170,7 @@ trait HasTreeNodes
             return '';
         }
 
-        // No gap: a schema's default spacing between components is generous
-        // enough to overflow a fixed-height card on its own. Cards this size
-        // want their spacing set deliberately, in the node schema itself.
+        // No gap: a schema's default spacing alone overflows a fixed-height card.
         $schema = $child->getClone()->key('lineage-node-'.$id)->gap(false);
 
         $schema = $record instanceof Model

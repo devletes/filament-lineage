@@ -4,15 +4,6 @@ namespace Devletes\Lineage\Concerns;
 
 use Closure;
 
-/**
- * Canvas and card geometry.
- *
- * Node size is fixed for the whole tree rather than per node, and that is the
- * decision the layout rests on: with uniform boxes the tidy-tree pass is pure
- * arithmetic over known constants — no render, measure, reposition cycle, and
- * no layout shift on first paint. Let a single node size itself and the whole
- * thing needs a measuring pass instead.
- */
 trait HasTreeOptions
 {
     protected int|Closure $nodeWidth = 240;
@@ -27,7 +18,7 @@ trait HasTreeOptions
 
     protected bool|Closure $collapsible = true;
 
-    protected ?int $initialDepth = null;
+    protected int|Closure|null $initialDepth = null;
 
     protected bool|Closure $minimap = true;
 
@@ -51,10 +42,7 @@ trait HasTreeOptions
         return $this;
     }
 
-    /**
-     * Space between siblings, and between a parent row and the next.
-     * Not `gap()` — that name belongs to Filament's own Component.
-     */
+    /** Not `gap()`, which Filament's Component already owns. */
     public function nodeGap(int|Closure|null $horizontal = null, int|Closure|null $vertical = null): static
     {
         if ($horizontal !== null) {
@@ -68,7 +56,6 @@ trait HasTreeOptions
         return $this;
     }
 
-    /** `vertical` grows downward from the roots; `horizontal` grows rightward. */
     public function orientation(string|Closure $orientation): static
     {
         $this->orientation = $orientation;
@@ -88,15 +75,14 @@ trait HasTreeOptions
         return $this;
     }
 
-    /** How many levels are open on first paint; null opens everything. */
-    public function initialDepth(?int $depth): static
+    /** Null opens everything. */
+    public function initialDepth(int|Closure|null $depth): static
     {
         $this->initialDepth = $depth;
 
         return $this;
     }
 
-    /** The overview in the corner: where you are within the whole tree. */
     public function minimap(bool|Closure $condition = true, int|Closure|null $width = null, int|Closure|null $height = null): static
     {
         $this->minimap = $condition;
@@ -151,7 +137,9 @@ trait HasTreeOptions
 
     public function getInitialDepth(): ?int
     {
-        return $this->initialDepth;
+        $depth = $this->evaluate($this->initialDepth);
+
+        return $depth === null ? null : max(0, (int) $depth);
     }
 
     public function hasMinimap(): bool

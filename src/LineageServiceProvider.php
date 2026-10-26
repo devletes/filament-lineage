@@ -17,6 +17,7 @@ class LineageServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'lineage');
+        $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'lineage');
 
         $this->publishes([
             __DIR__.'/../config/lineage.php' => config_path('lineage.php'),
@@ -25,6 +26,10 @@ class LineageServiceProvider extends ServiceProvider
         $this->publishes([
             __DIR__.'/../resources/views' => resource_path('views/vendor/lineage'),
         ], 'lineage-views');
+
+        $this->publishes([
+            __DIR__.'/../resources/lang' => lang_path('vendor/lineage'),
+        ], 'lineage-translations');
 
         FilamentAsset::register([
             HashedCss::make('lineage', __DIR__.'/../resources/css/lineage.css'),

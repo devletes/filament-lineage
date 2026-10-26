@@ -4,11 +4,7 @@ namespace Devletes\Lineage\Assets;
 
 use Filament\Support\Assets\Css;
 
-/**
- * Content-hash asset versioning: Filament versions published assets by the
- * package version, so an edit between releases keeps its URL and sits stale in
- * browser caches. Hashing the file contents busts on every real change.
- */
+/** Versioned by content hash, so an edit between releases busts browser caches. */
 class HashedCss extends Css
 {
     public function getVersion(): string

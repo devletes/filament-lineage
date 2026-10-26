@@ -6,16 +6,6 @@ use Devletes\Lineage\Concerns\HasTreeNodes;
 use Devletes\Lineage\Concerns\HasTreeOptions;
 use Filament\Infolists\Components\Entry;
 
-/**
- * A hierarchy drawn as a canvas: pan, zoom, collapse.
- *
- * Read-only by design. Connections here are *derived* from your records — a
- * parent attribute — rather than drawn by hand and stored, which is the line
- * between this and Circuit. If the edges are the data and a user should draw
- * them, that is a Circuit canvas, not a tree.
- *
- * Takes no state from the record it sits on; the tree comes from `records()`.
- */
 class TreeEntry extends Entry
 {
     use HasTreeNodes;
@@ -27,16 +17,11 @@ class TreeEntry extends Entry
     {
         parent::setUp();
 
-        // The canvas is the content; a label above it just crowds the page.
         $this->hiddenLabel();
     }
 
     /**
-     * What Alpine needs, and nothing more.
-     *
-     * Deliberately without each node's rendered card: Blade draws those into
-     * the DOM already, and carrying them here too would inline the entire
-     * chart's HTML into an `x-data` attribute a second time.
+     * Ids and options only: Blade draws the cards, so their HTML stays out of x-data.
      *
      * @return array<string, mixed>
      */

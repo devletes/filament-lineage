@@ -2,16 +2,7 @@
 
 namespace Devletes\Lineage\Support;
 
-/**
- * Turns a flat list of `[id, parentId]` pairs into a forest, defensively.
- *
- * Real hierarchies arrive broken in three ways, and none of them should take a
- * page down: a node pointing at itself, a node pointing at an id that is not in
- * the set (filtered out, soft-deleted, outside the tenant), and a genuine cycle
- * — A reports to B reports to A, which happens more often in HR data than
- * anyone admits. Each is demoted to a root rather than dropped, so the tree
- * still renders every record it was given.
- */
+/** Repairs self-references, dangling parents and cycles by demoting the node to a root, so every record still draws. */
 class Tree
 {
     /**
@@ -49,8 +40,7 @@ class Tree
             $parents[$id] = $parent;
         }
 
-        // Walk each node's ancestry; the first id seen twice closes a loop, and
-        // that node becomes a root so the rest of its branch still draws.
+        // The first ancestor seen twice closes a loop and becomes a root.
         foreach (array_keys($parents) as $id) {
             $seen = [$id => true];
             $cursor = $parents[$id];

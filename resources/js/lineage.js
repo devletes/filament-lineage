@@ -1,64 +1,18 @@
-/**
- * Lineage — hierarchies as a canvas for Filament. (rev 3)
- *
- * Every card is the same size, declared up front, and that is what keeps this
- * small: layout is arithmetic over known constants, so there is no render →
- * measure → reposition cycle and no layout shift on first paint. It also means
- * collapsing a branch is a pure recompute — prune, lay out again, done — with
- * no round trip to the server.
- *
- * The one thing measured is the viewport, and only to frame the tree inside it
- * ({@see watchSize}); no node is ever measured.
- *
- * The tidy-tree pass is Reingold-Tilford: lay each subtree out in its own
- * coordinates, then slide siblings together by the worst overlap across the
- * depths they actually share, and centre each parent over its children.
- *
- * That contour step is what keeps a tree narrow. Hand every leaf its own
- * column instead — the obvious approach — and a node with three children
- * shoves its siblings three columns apart, even when those siblings have
- * nothing on the row where the children sit. Uniform boxes do not remove the
- * need for contours; they only make each one a plain min/max per depth,
- * instead of the threaded outline d3-flextree needs for variable sizes.
- */
-
 document.addEventListener('alpine:init', () => {
-    /*
-     * Everything lives inside this callback deliberately: Filament serves
-     * package assets as classic scripts, which share one global lexical
-     * scope. A top-level `const` here that another package also declares —
-     * `clamp` is the obvious one — is a parse-time redeclaration, and the
-     * whole file silently fails to execute. No runtime error, no registered
-     * component, just an x-data that cannot resolve.
-     */
+    // Kept inside this callback: Filament assets share one global scope, and a clashing top-level const kills the file.
 
-    // A blank slot between neighbouring roots, so two trees in one forest read
-    // as two trees rather than one with a wide top row.
+    // A blank slot between neighbouring roots, so a forest reads as separate trees.
     const ROOT_SEPARATION = 1
 
-    // Matches Circuit's defaults, so the two canvases read as one family.
     const GRID_SIZE = 16
     const EDGE_CORNER_RADIUS = 12
-    // How much of the tree has to stay on screen. Pan until only this much is
-    // left and the canvas stops going.
+    // How much of the tree must stay on screen while panning.
     const PAN_MARGIN = 96
-    // What the minimap's frame spends on its border and inset, subtracted to
-    // get the box the tree is projected into.
     const MINIMAP_CHROME = (1 + 10) * 2
 
-    /**
-     * A polyline with its corners rounded — ported from Circuit so connectors
-     * are drawn identically in both.
-     *
-     * Each interior corner is cut back by the radius along both segments and
-     * bridged with a quadratic through the original point. The radius is
-     * clamped to half of the shorter segment, so a short run rounds as far as
-     * it can rather than overshooting into the next corner.
-     */
+    /** A polyline with rounded corners, the radius capped at half the shorter segment. */
     const roundedPath = (points) => {
-        // Collapse repeated points: a child directly below its parent gives a
-        // straight line, and a zero-length segment has no direction to offset
-        // along (its unit vector would be NaN).
+        // Zero-length segments have no direction to offset along.
         const pts = points.filter((point, index) => index === 0
             || Math.abs(point.x - points[index - 1].x) > 0.01
             || Math.abs(point.y - points[index - 1].y) > 0.01)
@@ -104,7 +58,7 @@ document.addEventListener('alpine:init', () => {
         showMinimap: config.minimap ?? true,
         minimapWidth: config.minimapWidth ?? 160,
         minimapHeight: config.minimapHeight ?? 110,
-        zoomRange: config.zoom ?? { min: 0.25, max: 2, step: 0.15 },
+        zoomRange: config.zoom ?? { min: 0.25, max: 2 },
 
         childrenOf: {},
         roots: [],
@@ -118,15 +72,12 @@ document.addEventListener('alpine:init', () => {
         offsetY: 0,
         panning: false,
         panOrigin: null,
-        // Set once the user pans or zooms, after which the canvas stops
-        // re-framing itself behind their back.
+        // Once the user pans or zooms, the canvas stops re-framing itself.
         touched: false,
         sizeObserver: null,
         visibilityObserver: null,
         autoFit: () => {},
-        // The surface's size, cached. Measuring it is a forced synchronous
-        // layout of every card on the canvas, so it is read once per gesture
-        // rather than once per frame — see viewport().
+        // Cached: measuring forces a layout of every card, so it happens once per gesture, not per frame.
         viewportBox: { width: 0, height: 0 },
         panTarget: null,
         panFrame: null,
@@ -136,21 +87,11 @@ document.addEventListener('alpine:init', () => {
             this.applyInitialDepth()
             this.layout()
 
-            // $refs are not populated while the root's own init() runs —
-            // Alpine walks children afterwards — so the viewport has to be
-            // waited for or every measurement here reads undefined.
+            // $refs are not populated until after the root's init().
             this.$nextTick(() => this.watchSize())
         },
 
-        /**
-         * Re-frame the tree whenever the viewport settles at a new size.
-         *
-         * Deliberately not a one-shot on the first non-zero measurement: a
-         * canvas born in a hidden tab reports a *collapsed* box rather than
-         * 0×0, so fitting once frames the tree to a width it will never have
-         * again — a whole org chart rendered at 0.4%. The observer stays
-         * attached, and stands down the moment the user pans or zooms.
-         */
+        /** Re-frames on every settled resize: a canvas born in a hidden tab first reports a squeezed box, not 0×0. */
         watchSize() {
             const element = this.$refs.viewport
 
@@ -166,17 +107,11 @@ document.addEventListener('alpine:init', () => {
                 }
             }
 
-            // Held on the component on purpose. An observer with no reference
-            // of its own is collectable, and a canvas in a background tab can
-            // sit long enough for that to happen before its tab is ever shown.
+            // Held on the component, or an idle background tab can let it be collected.
             this.sizeObserver = new ResizeObserver(refit)
             this.sizeObserver.observe(element)
 
-            // A canvas built inside an inactive tab does not reliably receive
-            // resize notifications when that tab is finally shown — it is
-            // never `display: none`, it is merely squeezed, so there is no
-            // render-state change to report. Intersection covers being shown,
-            // and the pointer covers whatever neither of them caught.
+            // A tab being shown does not always fire a resize; intersection and pointerenter cover the gap.
             this.visibilityObserver = new IntersectionObserver((entries) => {
                 if (entries.some((entry) => entry.isIntersecting)) {
                     refit()
@@ -200,11 +135,7 @@ document.addEventListener('alpine:init', () => {
 
         // ── structure ────────────────────────────────────────────────────────
 
-        /**
-         * Children by parent, roots, and each node's depth. Parents arrive
-         * already repaired server-side (self-references, dangling parents and
-         * cycles are demoted to roots), so this can walk without a guard.
-         */
+        /** Parents arrive repaired server-side, so this walks without a cycle guard. */
         index() {
             this.childrenOf = {}
             this.roots = []
@@ -229,14 +160,7 @@ document.addEventListener('alpine:init', () => {
             this.roots.forEach((id) => walk(id, 0))
         },
 
-        /**
-         * Open only the first `initialDepth` levels.
-         *
-         * Counted in levels *visible*, not in the depth at which collapsing
-         * starts: `2` shows the roots and their children, which is what a
-         * reader means by "the top two layers". So the nodes that close are
-         * the ones one level shallower than that.
-         */
+        /** Counted in visible levels: `2` shows the roots and their children. */
         applyInitialDepth() {
             if (this.initialDepth === null || ! this.collapsible) {
                 return
@@ -265,27 +189,10 @@ document.addEventListener('alpine:init', () => {
 
         // ── layout ───────────────────────────────────────────────────────────
 
-        /**
-         * Slots on the cross axis, depth on the main axis. `place` returns the
-         * slot a node settled on so its parent can centre between its first
-         * and last child.
-         */
         layout() {
             const positions = {}
 
-            /*
-             * Slide a run of sibling subtrees together, left to right.
-             *
-             * Each one moves only as far as it has to: the separation is the
-             * worst overlap across the depths the two actually share, so a
-             * deep narrow subtree tucks in beside a shallow wide one instead
-             * of reserving columns of its own for its whole width.
-             *
-             * `left` and `right` are the running contour — the leftmost and
-             * rightmost slot occupied at each depth. Because a subtree is
-             * contiguous at every depth, the min/max pair *is* the outline,
-             * and no thread-pointer bookkeeping is needed to walk it.
-             */
+            // Slides sibling subtrees together by the worst overlap across the depths they share; left/right are the running contour.
             const pack = (subtrees, separation = 0) => {
                 const shifts = []
                 const left = []
@@ -294,9 +201,7 @@ document.addEventListener('alpine:init', () => {
                 subtrees.forEach((sub) => {
                     let shift = 0
 
-                    // Only the depths both occupy can collide. Where the
-                    // placed siblings have nothing, the newcomer is free to
-                    // extend underneath them.
+                    // Only shared depths can collide; below the placed siblings the newcomer is free.
                     const shared = Math.min(right.length, sub.left.length)
 
                     for (let d = 0; d < shared; d++) {
@@ -326,7 +231,6 @@ document.addEventListener('alpine:init', () => {
                 return { shifts, left, right }
             }
 
-            /** A subtree laid out in its own coordinates, with its contour. */
             const build = (id) => {
                 const children = this.visibleChildren(id)
 
@@ -351,8 +255,6 @@ document.addEventListener('alpine:init', () => {
                     }))
                 })
 
-                // The parent sits alone on its own row, so its contour there is
-                // just itself; everything below is the children's, one deeper.
                 return { x, left: [x, ...left], right: [x, ...right], nodes }
             }
 
@@ -421,11 +323,6 @@ document.addEventListener('alpine:init', () => {
 
         // ── connectors ───────────────────────────────────────────────────────
 
-        /**
-         * Orthogonal elbows, the shape an org chart is read in: leave the
-         * parent from the centre of its trailing edge, turn once halfway down
-         * the gap, and arrive at the centre of the child's leading edge.
-         */
         get connectors() {
             const horizontal = this.orientation === 'horizontal'
             const paths = []
@@ -448,7 +345,6 @@ document.addEventListener('alpine:init', () => {
                         const mid = x1 + (x2 - x1) / 2
 
                         paths.push({
-                            id: `${id}-${childId}`,
                             d: roundedPath([
                                 { x: x1, y: y1 },
                                 { x: mid, y: y1 },
@@ -467,7 +363,6 @@ document.addEventListener('alpine:init', () => {
                     const mid = y1 + (y2 - y1) / 2
 
                     paths.push({
-                        id: `${id}-${childId}`,
                         d: roundedPath([
                             { x: x1, y: y1 },
                             { x: x1, y: mid },
@@ -481,12 +376,7 @@ document.addEventListener('alpine:init', () => {
             return paths
         },
 
-        /**
-         * Every connector as one `d`. A path may hold any number of `M`
-         * subpaths, and one element beats an `x-for`: Alpine's template
-         * directive needs an HTML `<template>`, but a template written inside
-         * `<svg>` is parsed into the SVG namespace and never renders.
-         */
+        /** One `d` for every connector: an x-for <template> inside <svg> lands in the SVG namespace and never renders. */
         get connectorPath() {
             return this.connectors.map((edge) => edge.d).join(' ')
         },
@@ -502,14 +392,7 @@ document.addEventListener('alpine:init', () => {
             this.layout()
         },
 
-        /*
-         * Both re-centre, because either one moves most of the tree: the
-         * bounding box changes underneath a pan that was aimed at the old one,
-         * and whatever you were looking at ends up off to one side.
-         *
-         * Centred, not fitted — the scale is the reader's, and `fit()` is its
-         * own button for when they want it back.
-         */
+        // Expand and collapse all re-centre, since either moves most of the tree; the scale stays the reader's.
         expandAll() {
             this.collapsed = {}
             this.layout()
@@ -517,8 +400,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         collapseAll() {
-            // Roots stay open, or the canvas empties and there is nothing to
-            // click to get back.
+            // Roots stay open, or the canvas empties with nothing to click.
             this.nodes.forEach((node) => {
                 if (this.hasChildren(node.id) && this.depthOf[node.id] > 0) {
                     this.collapsed[node.id] = true
@@ -531,20 +413,11 @@ document.addEventListener('alpine:init', () => {
 
         // ── viewport ─────────────────────────────────────────────────────────
 
-        /**
-         * The cached surface size. Never measures.
-         *
-         * Reading it during a pan is what made large trees crawl: the pan
-         * writes the layer's transform, `getBoundingClientRect` then has to
-         * flush that write to answer, and flushing means laying out every card
-         * on the canvas — a full relayout per frame, once for `clampPan` and
-         * again for the minimap's frame.
-         */
+        /** The cached surface size; measuring mid-pan would relayout every card each frame. */
         viewport() {
             return this.viewportBox
         },
 
-        /** Refresh the cache. Only on the events that can actually resize the surface. */
         measureViewport() {
             const rect = this.$refs.viewport?.getBoundingClientRect()
 
@@ -555,8 +428,7 @@ document.addEventListener('alpine:init', () => {
             return this.viewportBox
         },
 
-
-        /** Frame the whole tree. Allowed below the zoom floor — a big tree should still fit. */
+        /** May go below the zoom floor so a big tree still fits. */
         fit() {
             const box = this.viewport()
 
@@ -583,7 +455,6 @@ document.addEventListener('alpine:init', () => {
             this.clampPan()
         },
 
-        /** Multiplicative, like Circuit: each press is a fixed proportion, not a fixed amount. */
         zoomBy(factor, anchor = null) {
             const next = clamp(this.scale * factor, this.zoomRange.min, this.zoomRange.max)
 
@@ -593,7 +464,6 @@ document.addEventListener('alpine:init', () => {
 
             this.touched = true
 
-            // Keep whatever sits under the cursor pinned while the scale changes.
             if (anchor) {
                 const ratio = next / this.scale
 
@@ -629,17 +499,11 @@ document.addEventListener('alpine:init', () => {
             this.touched = true
             this.panning = true
             this.panOrigin = { x: event.clientX - this.offsetX, y: event.clientY - this.offsetY }
-            // The one point in a pan where measuring is safe and worth it.
             this.measureViewport()
             this.$refs.viewport.setPointerCapture?.(event.pointerId)
         },
 
-        /**
-         * Pointer moves arrive faster than the screen redraws — a 120Hz mouse
-         * over a 60Hz display sends two for every frame that can show them, and
-         * more still when the browser replays coalesced ones. Only the latest
-         * position matters, so record it and do the work once, on the frame.
-         */
+        /** Pointer moves outpace frames, so only the latest position is applied, once per frame. */
         onPointerMove(event) {
             if (! this.panning) {
                 return
@@ -676,15 +540,7 @@ document.addEventListener('alpine:init', () => {
             this.$refs.viewport.releasePointerCapture?.(event.pointerId)
         },
 
-        /**
-         * Keep the tree from being panned off the screen entirely.
-         *
-         * Nothing about the canvas says how far it goes, so panning into empty
-         * space has no natural stop — and a tree you can no longer see is one
-         * you cannot navigate back to. The visible area has to keep overlapping
-         * the tree's box by PAN_MARGIN, capped at the tree's own size so a
-         * single small node cannot demand more overlap than it has to give.
-         */
+        /** Keeps PAN_MARGIN of the tree on screen, capped at the tree's own size. */
         clampPan() {
             const box = this.viewport()
 
@@ -698,8 +554,7 @@ document.addEventListener('alpine:init', () => {
                 const lower = keep - span
                 const upper = surface - keep
 
-                // A tree wider than the surface makes these cross over; then
-                // any value between them is fine and clamping is a no-op.
+                // A tree wider than the surface crosses the bounds; any value is fine then.
                 return upper < lower ? value : clamp(value, lower, upper)
             }
 
@@ -709,7 +564,6 @@ document.addEventListener('alpine:init', () => {
 
         // ── minimap ──────────────────────────────────────────────────────────
 
-        /** Scale and centring that fit the whole tree inside the minimap frame. */
         get minimapProjection() {
             const boxWidth = this.minimapWidth - MINIMAP_CHROME
             const boxHeight = this.minimapHeight - MINIMAP_CHROME
@@ -719,8 +573,6 @@ document.addEventListener('alpine:init', () => {
 
             return {
                 scale,
-                // Fitting to the tighter axis leaves slack on the other; split
-                // it so the tree sits centred rather than hugging one corner.
                 offsetX: (boxWidth - width * scale) / 2,
                 offsetY: (boxHeight - height * scale) / 2,
             }
@@ -742,12 +594,7 @@ document.addEventListener('alpine:init', () => {
             }))
         },
 
-        /**
-         * Where the visible area sits within the whole tree. The layer is drawn
-         * at `translate(offset) scale(scale)`, so the tree coordinate at the
-         * surface's top-left is `-offset / scale`, and what is on screen spans
-         * `surface / scale`.
-         */
+        /** The visible area in tree coordinates: the surface's top-left is -offset / scale. */
         get minimapViewport() {
             const box = this.viewport()
 
@@ -765,15 +612,7 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        /**
-         * Connections as straight centre-to-centre lines — at a fifteenth of
-         * the size the orthogonal bends collapse into noise, and what the
-         * minimap shows is the tree's shape.
-         *
-         * Built as markup rather than an x-for for the same reason the main
-         * edges are: a <template> inside an <svg> is parsed into the SVG
-         * namespace and has no `.content` for Alpine to clone.
-         */
+        /** Straight centre-to-centre lines, as markup for the same SVG-template reason as the main edges. */
         get minimapEdgesMarkup() {
             const { scale, offsetX, offsetY } = this.minimapProjection
             const halfWidth = (this.nodeWidth / 2) * scale
@@ -806,7 +645,6 @@ document.addEventListener('alpine:init', () => {
             return `transform:translate(${this.offsetX}px, ${this.offsetY}px) scale(${this.scale});width:${this.bounds.width}px;height:${this.bounds.height}px`
         },
 
-        /** The grid scrolls and scales with the layer, so it reads as the surface the cards sit on. */
         get gridStyle() {
             const size = GRID_SIZE * this.scale
 

@@ -4,7 +4,7 @@ namespace Devletes\Lineage\Assets;
 
 use Filament\Support\Assets\Js;
 
-/** Content-hash asset versioning — see {@see HashedCss} for the why. */
+/** Versioned by content hash, so an edit between releases busts browser caches. */
 class HashedJs extends Js
 {
     public function getVersion(): string

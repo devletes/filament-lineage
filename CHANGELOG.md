@@ -2,7 +2,7 @@
 
 All notable changes to `devletes/filament-lineage` will be documented in this file.
 
-## [Unreleased]
+## [1.0.0] - 2026-10-26
 
 First stable release.
 

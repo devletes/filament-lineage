@@ -2,6 +2,12 @@
 
 All notable changes to `devletes/filament-lineage` will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- Requires PHP 8.3 or later. Filament versions that still install on PHP 8.2 have known security advisories, so Composer blocks them.
+
 ## [1.0.0] - 2026-10-26
 
 First stable release.
